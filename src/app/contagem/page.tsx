@@ -1,34 +1,32 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Printer, Trash2, X } from 'lucide-react'
+import Link from 'next/link'
+import { History, Printer, Save, Trash2, X } from 'lucide-react'
 import BuscaCatalogo from '@/features/catalogo/components/buscarCatalogo' // ajuste o caminho
 import type { CatalogItem } from '@/features/catalogo/services/catalogService' // ajuste o caminho
 
-const CHAVE = 'contagem-estoque'
-
-interface LinhaContagem {
-  id: string
-  code: string
-  name: string
-  unit?: string | null
-  estoqueSistema?: number | null
-  parcelas: number[] // cada "somar" vira uma parcela
-}
-
-const total = (l: LinhaContagem) => l.parcelas.reduce((a, b) => a + b, 0)
+import {
+  CHAVE_RASCUNHO,
+  salvarContagem,
+  totalLinha as total,
+  type LinhaContagem,
+} from './service/contagemService' // ajuste o caminho
+import { imprimirContagem } from './imprimirContagem'
 
 export default function ContagemPage() {
   const [linhas, setLinhas] = useState<LinhaContagem[]>([])
   const [carregado, setCarregado] = useState(false)
   const [rascunho, setRascunho] = useState<Record<string, string>>({})
   const [focarId, setFocarId] = useState<string | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
   const campos = useRef<Map<string, HTMLInputElement>>(new Map())
 
-  // carrega a contagem salva
+  // carrega o rascunho salvo no navegador
   useEffect(() => {
     try {
-      const salvo = localStorage.getItem(CHAVE)
+      const salvo = localStorage.getItem(CHAVE_RASCUNHO)
       if (salvo) {
         const lista = JSON.parse(salvo)
         if (Array.isArray(lista)) setLinhas(lista)
@@ -39,11 +37,11 @@ export default function ContagemPage() {
     setCarregado(true)
   }, [])
 
-  // salva a cada mudança (só depois de carregar, para não apagar o que existe)
+  // salva o rascunho a cada mudança (só depois de carregar, para não apagar o que existe)
   useEffect(() => {
     if (!carregado) return
     try {
-      localStorage.setItem(CHAVE, JSON.stringify(linhas))
+      localStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(linhas))
     } catch {
       // ignora
     }
@@ -107,124 +105,71 @@ export default function ContagemPage() {
 
   function limparTudo() {
     if (linhas.length === 0) return
-    if (confirm('Apagar toda a contagem?')) setLinhas([])
+    if (confirm('Apagar toda a contagem da tela? (As contagens já salvas não são afetadas.)'))
+      setLinhas([])
   }
 
-  function imprimir() {
-    const itens = linhas
-      .filter((l) => l.parcelas.length > 0)
-      .sort((a, b) => a.code.localeCompare(b.code, 'pt-BR', { numeric: true }))
+  async function salvar() {
+    if (salvando) return
 
-    if (itens.length === 0) {
-      alert('Nenhum item contado para imprimir.')
+    if (!linhas.some((l) => l.parcelas.length > 0)) {
+      setAviso({ tipo: 'erro', texto: 'Nenhum item contado para salvar.' })
       return
     }
 
-    const esc = (s: string) =>
-      s
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-    const fmt = (n: number) => n.toLocaleString('pt-BR')
-    const data = new Date().toLocaleString('pt-BR', {
-      dateStyle: 'short',
-      timeStyle: 'short',
-    })
+    const padrao = `Contagem ${new Date().toLocaleDateString('pt-BR')}`
+    const resposta = prompt('Nome da contagem:', padrao)
+    if (resposta === null) return // cancelou
+    const nome = resposta.trim() || padrao
 
-    const linhasHtml = itens
-      .map(
-        (l) => `
-          <tr>
-            <td class="cod">${esc(l.code)}</td>
-            <td>
-              ${esc(l.name)}${l.unit ? ` <span class="un">(${esc(l.unit)})</span>` : ''}
-              ${
-                l.parcelas.length > 1
-                  ? `<div class="parcelas">${l.parcelas.map(fmt).join(' + ')}</div>`
-                  : ''
-              }
-            </td>
-            <td class="qtd">${fmt(total(l))}</td>
-          </tr>`
-      )
-      .join('')
+    setSalvando(true)
+    setAviso(null)
 
-    const html = `<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8" />
-<title>Contagem de estoque</title>
-<style>
-  @page { margin: 14mm; }
-  * { box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 12px; }
-  h1 { font-size: 18px; margin: 0 0 2px; }
-  .meta { color: #555; margin-bottom: 12px; }
-  table { width: 100%; border-collapse: collapse; }
-  thead { display: table-header-group; }
-  tr { page-break-inside: avoid; }
-  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
-       border-bottom: 2px solid #111; padding: 6px 6px; }
-  td { border-bottom: 1px solid #ccc; padding: 6px; vertical-align: top; }
-  .cod { width: 90px; white-space: nowrap; }
-  .qtd { width: 80px; text-align: right; font-weight: bold; font-size: 14px; }
-  th:last-child { text-align: right; }
-  .un { color: #666; }
-  .parcelas { color: #666; font-size: 10px; margin-top: 2px; }
-</style>
-</head>
-<body>
-  <h1>Contagem de estoque</h1>
-  <div class="meta">${esc(data)} · ${itens.length} ${itens.length === 1 ? 'item' : 'itens'}</div>
-  <table>
-    <thead>
-      <tr><th>Cód.</th><th>Item</th><th>Qtd</th></tr>
-    </thead>
-    <tbody>${linhasHtml}</tbody>
-  </table>
-</body>
-</html>`
-
-    const iframe = document.createElement('iframe')
-    iframe.style.cssText =
-      'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
-    document.body.appendChild(iframe)
-
-    const janela = iframe.contentWindow
-    if (!janela) {
-      iframe.remove()
-      return
+    try {
+      await salvarContagem(nome, linhas)
+      setAviso({ tipo: 'ok', texto: `"${nome}" salva.` })
+      if (confirm('Contagem salva. Limpar a tela para começar outra?')) setLinhas([])
+    } catch (e) {
+      console.error(e)
+      setAviso({
+        tipo: 'erro',
+        texto: 'Não foi possível salvar. A contagem continua na tela, tente de novo.',
+      })
+    } finally {
+      setSalvando(false)
     }
-
-    janela.document.open()
-    janela.document.write(html)
-    janela.document.close()
-
-    const limparIframe = () => iframe.remove()
-    janela.onafterprint = limparIframe
-    setTimeout(limparIframe, 60_000) // garantia, caso o evento não dispare
-
-    setTimeout(() => {
-      janela.focus()
-      janela.print()
-    }, 150)
   }
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Contagem de estoque</h1>
           <p className="text-sm text-slate-500">
             {linhas.length} {linhas.length === 1 ? 'item' : 'itens'} na contagem
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/contagem/historico"
+            className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-gray-50"
+          >
+            <History className="size-4" />
+            Salvas
+          </Link>
           <button
             type="button"
-            onClick={imprimir}
-            className="flex items-center gap-1.5 rounded-md bg-[#079C9C] px-3 py-1.5 text-sm font-semibold text-white active:scale-95"
+            onClick={salvar}
+            disabled={salvando}
+            className="flex items-center gap-1.5 rounded-md bg-[#079C9C] px-3 py-1.5 text-sm font-semibold text-white active:scale-95 disabled:opacity-60"
+          >
+            <Save className="size-4" />
+            {salvando ? 'Salvando...' : 'Salvar'}
+          </button>
+          <button
+            type="button"
+            onClick={() => imprimirContagem(linhas)}
+            className="flex items-center gap-1.5 rounded-md border border-[#079C9C] px-3 py-1.5 text-sm font-semibold text-[#079C9C] active:scale-95"
           >
             <Printer className="size-4" />
             Imprimir / PDF
@@ -238,6 +183,19 @@ export default function ContagemPage() {
           </button>
         </div>
       </div>
+
+      {aviso && (
+        <p
+          role="status"
+          className={`rounded-md px-3 py-2 text-sm ${
+            aviso.tipo === 'ok'
+              ? 'bg-emerald-50 text-emerald-800'
+              : 'bg-red-50 text-red-700'
+          }`}
+        >
+          {aviso.texto}
+        </p>
+      )}
 
       <BuscaCatalogo
         onSelect={aoEscolher}
@@ -349,6 +307,4 @@ export default function ContagemPage() {
     </div>
   )
 }
-
-
 
