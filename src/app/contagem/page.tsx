@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { History, Printer, Save, Trash2, X } from 'lucide-react'
+import { History, Save, Send, Trash2, X } from 'lucide-react'
 import BuscaCatalogo from '@/features/catalogo/components/buscarCatalogo' // ajuste o caminho
 import type { CatalogItem } from '@/features/catalogo/services/catalogService' // ajuste o caminho
 
@@ -12,7 +12,25 @@ import {
   totalLinha as total,
   type LinhaContagem,
 } from './service/contagemService' // ajuste o caminho
-import { imprimirContagem } from './imprimirContagem'
+import { enviarPdfWhatsApp } from './enviarPdfWhatsApp'
+import Dialogo from './Dialogo'
+
+type Modal = 'salvar' | 'apos-salvar' | 'limpar' | null
+
+interface Aviso {
+  tipo: 'ok' | 'erro'
+  texto: string
+  whatsapp?: boolean
+}
+
+const nomePadrao = () => `Contagem ${new Date().toLocaleDateString('pt-BR')}`
+
+function mensagemErro(e: unknown): string {
+  if (e && typeof e === 'object' && 'message' in e) {
+    return String((e as { message: unknown }).message)
+  }
+  return ''
+}
 
 export default function ContagemPage() {
   const [linhas, setLinhas] = useState<LinhaContagem[]>([])
@@ -20,7 +38,10 @@ export default function ContagemPage() {
   const [rascunho, setRascunho] = useState<Record<string, string>>({})
   const [focarId, setFocarId] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
-  const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const [aviso, setAviso] = useState<Aviso | null>(null)
+  const [modal, setModal] = useState<Modal>(null)
+  const [nomeContagem, setNomeContagem] = useState('')
   const campos = useRef<Map<string, HTMLInputElement>>(new Map())
 
   // carrega o rascunho salvo no navegador
@@ -105,22 +126,23 @@ export default function ContagemPage() {
 
   function limparTudo() {
     if (linhas.length === 0) return
-    if (confirm('Apagar toda a contagem da tela? (As contagens já salvas não são afetadas.)'))
-      setLinhas([])
+    setModal('limpar')
   }
 
-  async function salvar() {
+  function abrirSalvar() {
     if (salvando) return
-
     if (!linhas.some((l) => l.parcelas.length > 0)) {
       setAviso({ tipo: 'erro', texto: 'Nenhum item contado para salvar.' })
       return
     }
+    setAviso(null)
+    setNomeContagem(nomePadrao())
+    setModal('salvar')
+  }
 
-    const padrao = `Contagem ${new Date().toLocaleDateString('pt-BR')}`
-    const resposta = prompt('Nome da contagem:', padrao)
-    if (resposta === null) return // cancelou
-    const nome = resposta.trim() || padrao
+  async function confirmarSalvar() {
+    if (salvando) return
+    const nome = nomeContagem.trim() || nomePadrao()
 
     setSalvando(true)
     setAviso(null)
@@ -128,15 +150,42 @@ export default function ContagemPage() {
     try {
       await salvarContagem(nome, linhas)
       setAviso({ tipo: 'ok', texto: `"${nome}" salva.` })
-      if (confirm('Contagem salva. Limpar a tela para começar outra?')) setLinhas([])
+      setModal('apos-salvar')
     } catch (e) {
       console.error(e)
+      setModal(null)
+      const detalhe = mensagemErro(e)
       setAviso({
         tipo: 'erro',
-        texto: 'Não foi possível salvar. A contagem continua na tela, tente de novo.',
+        texto: `Não foi possível salvar. A contagem continua na tela, tente de novo.${
+          detalhe ? ` (${detalhe})` : ''
+        }`,
       })
     } finally {
       setSalvando(false)
+    }
+  }
+
+  async function enviar() {
+    if (enviando) return
+    setEnviando(true)
+    setAviso(null)
+    try {
+      const resultado = await enviarPdfWhatsApp(linhas)
+      if (resultado === 'vazio') {
+        setAviso({ tipo: 'erro', texto: 'Nenhum item contado para enviar.' })
+      } else if (resultado === 'baixado') {
+        setAviso({
+          tipo: 'ok',
+          texto: 'PDF baixado. Abra o WhatsApp e anexe o arquivo.',
+          whatsapp: true,
+        })
+      }
+    } catch (e) {
+      console.error(e)
+      setAviso({ tipo: 'erro', texto: 'Não foi possível gerar o PDF.' })
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -159,7 +208,7 @@ export default function ContagemPage() {
           </Link>
           <button
             type="button"
-            onClick={salvar}
+            onClick={abrirSalvar}
             disabled={salvando}
             className="flex items-center gap-1.5 rounded-md bg-[#079C9C] px-3 py-1.5 text-sm font-semibold text-white active:scale-95 disabled:opacity-60"
           >
@@ -168,11 +217,12 @@ export default function ContagemPage() {
           </button>
           <button
             type="button"
-            onClick={() => imprimirContagem(linhas)}
-            className="flex items-center gap-1.5 rounded-md border border-[#079C9C] px-3 py-1.5 text-sm font-semibold text-[#079C9C] active:scale-95"
+            onClick={enviar}
+            disabled={enviando}
+            className="flex items-center gap-1.5 rounded-md border border-[#079C9C] px-3 py-1.5 text-sm font-semibold text-[#079C9C] active:scale-95 disabled:opacity-60"
           >
-            <Printer className="size-4" />
-            Imprimir / PDF
+            <Send className="size-4" />
+            {enviando ? 'Gerando...' : 'Enviar PDF'}
           </button>
           <button
             type="button"
@@ -194,6 +244,16 @@ export default function ContagemPage() {
           }`}
         >
           {aviso.texto}
+          {aviso.whatsapp && (
+            <a
+              href="https://wa.me/"
+              target="_blank"
+              rel="noreferrer"
+              className="ml-2 font-semibold underline"
+            >
+              Abrir WhatsApp
+            </a>
+          )}
         </p>
       )}
 
@@ -304,7 +364,98 @@ export default function ContagemPage() {
           </ul>
         </div>
       )}
+
+      {modal === 'salvar' && (
+        <Dialogo titulo="Salvar contagem" onFechar={() => !salvando && setModal(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              confirmarSalvar()
+            }}
+          >
+            <label htmlFor="nome-contagem" className="text-sm text-slate-600">
+              Nome da contagem
+            </label>
+            <input
+              id="nome-contagem"
+              autoFocus
+              value={nomeContagem}
+              onChange={(e) => setNomeContagem(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              className="mt-1 w-full rounded-md border border-gray-300 p-2 text-base outline-none focus:ring-2 focus:ring-[#079C9C]"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                disabled={salvando}
+                className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-gray-50 disabled:opacity-60"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={salvando}
+                className="rounded-md bg-[#079C9C] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {salvando ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        </Dialogo>
+      )}
+
+      {modal === 'apos-salvar' && (
+        <Dialogo titulo="Contagem salva" onFechar={() => setModal(null)}>
+          <p className="text-sm text-slate-600">Limpar a tela para começar outra contagem?</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModal(null)}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-gray-50"
+            >
+              Manter na tela
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLinhas([])
+                setModal(null)
+              }}
+              className="rounded-md bg-[#079C9C] px-3 py-1.5 text-sm font-semibold text-white"
+            >
+              Limpar
+            </button>
+          </div>
+        </Dialogo>
+      )}
+
+      {modal === 'limpar' && (
+        <Dialogo titulo="Limpar a tela?" onFechar={() => setModal(null)}>
+          <p className="text-sm text-slate-600">
+            Apagar toda a contagem da tela? As contagens já salvas não são afetadas.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModal(null)}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-gray-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLinhas([])
+                setModal(null)
+              }}
+              className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-semibold text-white"
+            >
+              Apagar tudo
+            </button>
+          </div>
+        </Dialogo>
+      )}
     </div>
   )
 }
-
