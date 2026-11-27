@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { History, Save, Send, Trash2, X } from 'lucide-react'
+import { Eye, History, Save, Send, Trash2, X } from 'lucide-react'
 import BuscaCatalogo from '@/features/catalogo/components/buscarCatalogo' // ajuste o caminho
 import type { CatalogItem } from '@/features/catalogo/services/catalogService' // ajuste o caminho
 
@@ -12,7 +12,7 @@ import {
   totalLinha as total,
   type LinhaContagem,
 } from './service/contagemService' // ajuste o caminho
-import { enviarPdfWhatsApp } from './enviarPdfWhatsApp'
+import { enviarPdfWhatsApp, visualizarPdf } from './enviarPdfWhatsApp'
 import Dialogo from './Dialogo'
 
 type Modal = 'salvar' | 'apos-salvar' | 'limpar' | null
@@ -166,6 +166,19 @@ export default function ContagemPage() {
     }
   }
 
+  function visualizar() {
+  setAviso(null)
+  const resultado = visualizarPdf(linhas)
+  if (resultado === 'vazio') {
+    setAviso({ tipo: 'erro', texto: 'Nenhum item contado para visualizar.' })
+  } else if (resultado === 'baixado') {
+    setAviso({
+      tipo: 'ok',
+      texto: 'O navegador bloqueou a nova aba, então o PDF foi baixado.',
+    })
+  }
+}
+
   async function enviar() {
     if (enviando) return
     setEnviando(true)
@@ -215,6 +228,14 @@ export default function ContagemPage() {
             <Save className="size-4" />
             {salvando ? 'Salvando...' : 'Salvar'}
           </button>
+          <button
+  type="button"
+  onClick={visualizar}
+  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-gray-50 active:scale-95"
+>
+  <Eye className="size-4" />
+  Visualizar
+</button>
           <button
             type="button"
             onClick={enviar}

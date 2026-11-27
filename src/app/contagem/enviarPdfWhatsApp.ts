@@ -126,3 +126,28 @@ export async function enviarPdfWhatsApp(
   baixar(arquivo)
   return 'baixado'
 }
+// Abre o PDF numa nova aba para conferir antes de enviar.
+// "janela" é opcional: no histórico ela é aberta antes do await, para o navegador não bloquear.
+export function visualizarPdf(
+  linhas: LinhaContagem[],
+  opcoes: OpcoesPdf = {},
+  janela?: Window | null
+): 'aberto' | 'baixado' | 'vazio' {
+  const arquivo = gerarPdfContagem(linhas, opcoes)
+  if (!arquivo) {
+    janela?.close()
+    return 'vazio'
+  }
+
+  const alvo = janela ?? window.open('', '_blank')
+  if (!alvo) {
+    // nova aba bloqueada: baixa o arquivo
+    baixar(arquivo)
+    return 'baixado'
+  }
+
+  const url = URL.createObjectURL(arquivo)
+  alvo.location.href = url
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000)
+  return 'aberto'
+}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Pencil, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Eye, Pencil, Send, Trash2 } from 'lucide-react'
 import {
   CHAVE_RASCUNHO,
   carregarContagem,
@@ -11,7 +11,7 @@ import {
   listarContagens,
   type ContagemResumo,
 } from '../service/contagemService' // ajuste o caminho
-import { enviarPdfWhatsApp } from '../enviarPdfWhatsApp'
+import { enviarPdfWhatsApp, visualizarPdf } from '../enviarPdfWhatsApp'
 import Dialogo from '../Dialogo'
 
 interface Aviso {
@@ -46,6 +46,36 @@ export default function HistoricoContagemPage() {
   useEffect(() => {
     recarregar()
   }, [])
+
+  async function visualizar(c: ContagemResumo) {
+  if (ocupado) return
+  // abre a aba já no clique, antes de buscar os dados, para não ser bloqueada
+  const janela = window.open('', '_blank')
+  setOcupado(c.id)
+  setAviso(null)
+  try {
+    const completa = await carregarContagem(c.id)
+    const resultado = visualizarPdf(
+      completa.linhas,
+      { nome: completa.nome, data: new Date(completa.criadaEm) },
+      janela
+    )
+    if (resultado === 'vazio') {
+      setAviso({ tipo: 'erro', texto: 'Esta contagem não tem itens para visualizar.' })
+    } else if (resultado === 'baixado') {
+      setAviso({
+        tipo: 'ok',
+        texto: 'O navegador bloqueou a nova aba, então o PDF foi baixado.',
+      })
+    }
+  } catch (e) {
+    console.error(e)
+    janela?.close()
+    setAviso({ tipo: 'erro', texto: 'Não foi possível abrir esta contagem.' })
+  } finally {
+    setOcupado(null)
+  }
+}
 
   async function enviar(c: ContagemResumo) {
     if (ocupado) return
@@ -184,6 +214,15 @@ export default function HistoricoContagemPage() {
               </div>
 
               <div className="flex gap-1">
+                <button
+  type="button"
+  onClick={() => visualizar(c)}
+  disabled={ocupado === c.id}
+  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm text-slate-600 hover:bg-gray-50 disabled:opacity-60"
+>
+  <Eye className="size-4" />
+  Visualizar
+</button>
                 <button
                   type="button"
                   onClick={() => enviar(c)}
