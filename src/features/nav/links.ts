@@ -18,6 +18,7 @@ import {
   Truck,
   Users,
   Wallet,
+  ListChecks,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -52,6 +53,7 @@ export const LINKS: NavLink[] = [
   { href: '/caixa', label: 'Caixa', icon: Banknote, grupo: 'loja', principal: false },
   { href: '/clientes', label: 'Clientes', icon: Contact, grupo: 'loja', principal: false },
   { href: '/calculator', label: 'Calculadora', icon: Calculator, grupo: 'loja', principal: true, ordemBarra: 1 },
+  { href: '/contagem', label: 'Contagem', icon: ListChecks, grupo: 'estoque', principal: false },
 
   // ---- Estoque: o que tem na prateleira e o que chega ----
   { href: '/catalogo', label: 'Catálogo', icon: Library, grupo: 'estoque', principal: true, ordemBarra: 4, soDono: true },
