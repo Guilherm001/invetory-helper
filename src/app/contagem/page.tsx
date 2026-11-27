@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Eye, History, Save, Send, Trash2, X } from 'lucide-react'
+import { Eye, History, Save, Send, X, Trash2 } from 'lucide-react'
 import BuscaCatalogo from '@/features/catalogo/components/buscarCatalogo' // ajuste o caminho
 import type { CatalogItem } from '@/features/catalogo/services/catalogService' // ajuste o caminho
 
@@ -12,10 +12,11 @@ import {
   totalLinha as total,
   type LinhaContagem,
 } from './service/contagemService' // ajuste o caminho
-import { enviarPdfWhatsApp, visualizarPdf } from './enviarPdfWhatsApp'
+import { enviarPdfWhatsApp, itensContados } from './enviarPdfWhatsApp'
 import Dialogo from './Dialogo'
+import PreviaContagem from './PreviaContagem'
 
-type Modal = 'salvar' | 'apos-salvar' | 'limpar' | null
+type Modal = 'salvar' | 'apos-salvar' | 'limpar' | 'previa' | null
 
 interface Aviso {
   tipo: 'ok' | 'erro'
@@ -166,18 +167,15 @@ export default function ContagemPage() {
     }
   }
 
+  // abre a prévia dentro da página (sem nova aba)
   function visualizar() {
-  setAviso(null)
-  const resultado = visualizarPdf(linhas)
-  if (resultado === 'vazio') {
-    setAviso({ tipo: 'erro', texto: 'Nenhum item contado para visualizar.' })
-  } else if (resultado === 'baixado') {
-    setAviso({
-      tipo: 'ok',
-      texto: 'O navegador bloqueou a nova aba, então o PDF foi baixado.',
-    })
+    setAviso(null)
+    if (itensContados(linhas).length === 0) {
+      setAviso({ tipo: 'erro', texto: 'Nenhum item contado para visualizar.' })
+      return
+    }
+    setModal('previa')
   }
-}
 
   async function enviar() {
     if (enviando) return
@@ -229,13 +227,13 @@ export default function ContagemPage() {
             {salvando ? 'Salvando...' : 'Salvar'}
           </button>
           <button
-  type="button"
-  onClick={visualizar}
-  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-gray-50 active:scale-95"
->
-  <Eye className="size-4" />
-  Visualizar
-</button>
+            type="button"
+            onClick={visualizar}
+            className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-gray-50 active:scale-95"
+          >
+            <Eye className="size-4" />
+            Visualizar
+          </button>
           <button
             type="button"
             onClick={enviar}
@@ -384,6 +382,10 @@ export default function ContagemPage() {
             ))}
           </ul>
         </div>
+      )}
+
+      {modal === 'previa' && (
+        <PreviaContagem linhas={linhas} onFechar={() => setModal(null)} />
       )}
 
       {modal === 'salvar' && (

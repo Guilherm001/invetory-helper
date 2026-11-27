@@ -5,11 +5,12 @@ import { useEffect, type ReactNode } from 'react'
 interface Props {
   titulo: string
   onFechar: () => void
+  largo?: boolean
   children: ReactNode
 }
 
 // Janela simples dentro da página (no lugar de prompt/confirm/alert do navegador)
-export default function Dialogo({ titulo, onFechar, children }: Props) {
+export default function Dialogo({ titulo, onFechar, largo = false, children }: Props) {
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onFechar()
@@ -27,7 +28,9 @@ export default function Dialogo({ titulo, onFechar, children }: Props) {
       aria-label={titulo}
     >
       <div
-        className="w-full max-w-sm rounded-lg bg-white p-4 shadow-xl"
+        className={`w-full rounded-lg bg-white p-4 shadow-xl ${
+          largo ? 'max-w-2xl' : 'max-w-sm'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-base font-bold text-slate-900">{titulo}</h2>

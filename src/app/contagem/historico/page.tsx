@@ -10,9 +10,11 @@ import {
   excluirContagem,
   listarContagens,
   type ContagemResumo,
+  type ContagemSalva,
 } from '../service/contagemService' // ajuste o caminho
-import { enviarPdfWhatsApp, visualizarPdf } from '../enviarPdfWhatsApp'
+import { enviarPdfWhatsApp, itensContados } from '../enviarPdfWhatsApp'
 import Dialogo from '../Dialogo'
+import PreviaContagem from '../PreviaContagem'
 
 interface Aviso {
   tipo: 'ok' | 'erro'
@@ -29,6 +31,7 @@ export default function HistoricoContagemPage() {
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [confirmacao, setConfirmacao] = useState<Confirmacao>(null)
+  const [previa, setPrevia] = useState<ContagemSalva | null>(null)
   const [ocupado, setOcupado] = useState<string | null>(null) // id em andamento
 
   async function recarregar() {
@@ -47,35 +50,25 @@ export default function HistoricoContagemPage() {
     recarregar()
   }, [])
 
+  // carrega a contagem e mostra a prévia dentro da página (sem nova aba)
   async function visualizar(c: ContagemResumo) {
-  if (ocupado) return
-  // abre a aba já no clique, antes de buscar os dados, para não ser bloqueada
-  const janela = window.open('', '_blank')
-  setOcupado(c.id)
-  setAviso(null)
-  try {
-    const completa = await carregarContagem(c.id)
-    const resultado = visualizarPdf(
-      completa.linhas,
-      { nome: completa.nome, data: new Date(completa.criadaEm) },
-      janela
-    )
-    if (resultado === 'vazio') {
-      setAviso({ tipo: 'erro', texto: 'Esta contagem não tem itens para visualizar.' })
-    } else if (resultado === 'baixado') {
-      setAviso({
-        tipo: 'ok',
-        texto: 'O navegador bloqueou a nova aba, então o PDF foi baixado.',
-      })
+    if (ocupado) return
+    setOcupado(c.id)
+    setAviso(null)
+    try {
+      const completa = await carregarContagem(c.id)
+      if (itensContados(completa.linhas).length === 0) {
+        setAviso({ tipo: 'erro', texto: 'Esta contagem não tem itens para visualizar.' })
+      } else {
+        setPrevia(completa)
+      }
+    } catch (e) {
+      console.error(e)
+      setAviso({ tipo: 'erro', texto: 'Não foi possível abrir esta contagem.' })
+    } finally {
+      setOcupado(null)
     }
-  } catch (e) {
-    console.error(e)
-    janela?.close()
-    setAviso({ tipo: 'erro', texto: 'Não foi possível abrir esta contagem.' })
-  } finally {
-    setOcupado(null)
   }
-}
 
   async function enviar(c: ContagemResumo) {
     if (ocupado) return
@@ -215,14 +208,14 @@ export default function HistoricoContagemPage() {
 
               <div className="flex gap-1">
                 <button
-  type="button"
-  onClick={() => visualizar(c)}
-  disabled={ocupado === c.id}
-  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm text-slate-600 hover:bg-gray-50 disabled:opacity-60"
->
-  <Eye className="size-4" />
-  Visualizar
-</button>
+                  type="button"
+                  onClick={() => visualizar(c)}
+                  disabled={ocupado === c.id}
+                  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm text-slate-600 hover:bg-gray-50 disabled:opacity-60"
+                >
+                  <Eye className="size-4" />
+                  Visualizar
+                </button>
                 <button
                   type="button"
                   onClick={() => enviar(c)}
@@ -254,6 +247,15 @@ export default function HistoricoContagemPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {previa && (
+        <PreviaContagem
+          linhas={previa.linhas}
+          nome={previa.nome}
+          data={new Date(previa.criadaEm)}
+          onFechar={() => setPrevia(null)}
+        />
       )}
 
       {confirmacao?.tipo === 'reabrir' && (

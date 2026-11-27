@@ -9,9 +9,11 @@ export interface OpcoesPdf {
 
 export type ResultadoEnvio = 'compartilhado' | 'baixado' | 'cancelado' | 'vazio'
 
-const fmt = (n: number) => n.toLocaleString('pt-BR')
+export const formatarNumero = (n: number) => n.toLocaleString('pt-BR')
+const fmt = formatarNumero
 
-function itensContados(linhas: LinhaContagem[]) {
+// só os itens com quantidade contada, ordenados por código
+export function itensContados(linhas: LinhaContagem[]) {
   return linhas
     .filter((l) => l.parcelas.length > 0)
     .sort((a, b) => a.code.localeCompare(b.code, 'pt-BR', { numeric: true }))
@@ -125,29 +127,4 @@ export async function enviarPdfWhatsApp(
 
   baixar(arquivo)
   return 'baixado'
-}
-// Abre o PDF numa nova aba para conferir antes de enviar.
-// "janela" é opcional: no histórico ela é aberta antes do await, para o navegador não bloquear.
-export function visualizarPdf(
-  linhas: LinhaContagem[],
-  opcoes: OpcoesPdf = {},
-  janela?: Window | null
-): 'aberto' | 'baixado' | 'vazio' {
-  const arquivo = gerarPdfContagem(linhas, opcoes)
-  if (!arquivo) {
-    janela?.close()
-    return 'vazio'
-  }
-
-  const alvo = janela ?? window.open('', '_blank')
-  if (!alvo) {
-    // nova aba bloqueada: baixa o arquivo
-    baixar(arquivo)
-    return 'baixado'
-  }
-
-  const url = URL.createObjectURL(arquivo)
-  alvo.location.href = url
-  setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000)
-  return 'aberto'
 }
