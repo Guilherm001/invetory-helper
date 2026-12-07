@@ -627,7 +627,11 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                             </button>
                         </div>
                     ) : (
-                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-1 pt-2">
+                        <div
+                            // altura fixa: dá espaço real para os resultados (metade da área visível)
+                            style={{ height: vp ? Math.round(vp.h * 0.5) : 320 }}
+                            className="min-h-0 shrink overflow-y-auto overscroll-contain px-3 pb-1 pt-2 [&_[role=listbox]]:max-h-none [&_ul]:max-h-none"
+                        >
                             <BuscaCatalogo
                                 key={buscaKey}
                                 manterAberto
