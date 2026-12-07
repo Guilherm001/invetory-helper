@@ -21,6 +21,7 @@ import {
     CornerDownLeft,
     ClipboardList,
     StickyNote,
+    Pencil,
 } from 'lucide-react'
 
 import { Product } from '../services/listService'
@@ -112,7 +113,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
 
     const [nome, setNome] = useState('')
     const [prioridade, setPrioridade] = useState('Média')
-    const [catalogoAberto, setCatalogoAberto] = useState(false)
+    const [manual, setManual] = useState(false)
     const [buscaKey, setBuscaKey] = useState(0)
 
     const [itens, setItens] = useState<Item[]>([])
@@ -124,8 +125,9 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
 
     const nomeRef = useRef<HTMLInputElement>(null)
     const listaRef = useRef<HTMLDivElement>(null)
+    const composerRef = useRef<HTMLDivElement>(null)
     const contador = useRef(0)
-    const avisoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+    const avisoTimer = useRef<ReturnType<typeof setTimeout>>()
 
     const vp = useVisualViewport(open)
 
@@ -140,6 +142,23 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
         const el = listaRef.current
         if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     }, [itens.length])
+
+    const focarEntrada = () => {
+        // espera o React montar a barra ativa antes de focar
+        setTimeout(() => {
+            if (manual) nomeRef.current?.focus()
+            else composerRef.current?.querySelector('input')?.focus()
+        }, 0)
+    }
+
+    const alternarModo = () => {
+        setManual((v) => !v)
+        setTimeout(() => {
+            // após a troca, a barra nova já está montada
+            nomeRef.current?.focus()
+            if (!nomeRef.current) composerRef.current?.querySelector('input')?.focus()
+        }, 50)
+    }
 
     const mostrarAviso = (texto: string) => {
         setAviso(texto)
@@ -197,7 +216,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
         adicionar([criarItem({ name, quantity: quantity ?? 1 })])
         setNome('')
         // mantém o foco: o teclado não fecha entre um item e outro
-        nomeRef.current?.focus()
+        focarEntrada()
     }
 
     const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
@@ -238,7 +257,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
         setItens([])
         setAbertos(new Set())
         setNome('')
-        setCatalogoAberto(false)
+        setManual(false)
         setBuscaKey((k) => k + 1)
     }
 
@@ -279,6 +298,33 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
         }
     }
 
+    const chipsPrioridade = (
+        <div role="radiogroup" aria-label="Prioridade dos próximos itens" className="flex gap-1">
+            {PRIORIDADES.map((p) => {
+                const ativo = prioridade === p
+                return (
+                    <button
+                        key={p}
+                        type="button"
+                        role="radio"
+                        aria-checked={ativo}
+                        // onMouseDown evita que o botão roube o foco e feche o teclado
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setPrioridade(p)}
+                        className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
+                            ativo
+                                ? 'border-[#079C9C] bg-[#079C9C]/10 text-[#079C9C]'
+                                : 'border-slate-200 text-slate-500'
+                        }`}
+                    >
+                        <span className={`size-1.5 rounded-full ${COR_PRIORIDADE[p].dot}`} />
+                        {p}
+                    </button>
+                )
+            })}
+        </div>
+    )
+
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -300,7 +346,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                 onOpenAutoFocus={(e) => {
                     // abre já com o teclado pronto para digitar
                     e.preventDefault()
-                    nomeRef.current?.focus()
+                    setTimeout(() => composerRef.current?.querySelector('input')?.focus(), 50)
                 }}
                 style={vp ? { top: vp.top, height: vp.h } : undefined}
                 className="flex flex-col gap-0 overflow-hidden border-0 bg-slate-50 p-0
@@ -383,7 +429,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter') {
                                                         e.preventDefault()
-                                                        nomeRef.current?.focus()
+                                                        focarEntrada()
                                                     }
                                                 }}
                                                 aria-label="Nome do produto"
@@ -480,7 +526,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                                                         onKeyDown={(e) => {
                                                             if (e.key === 'Enter') {
                                                                 e.preventDefault()
-                                                                nomeRef.current?.focus()
+                                                                focarEntrada()
                                                             }
                                                         }}
                                                         placeholder="Observação deste item"
@@ -504,12 +550,16 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                     )}
                 </div>
 
-                {/* Compositor: fixo embaixo, sempre colado no teclado */}
-                <div className="shrink-0 border-t border-slate-200 bg-white pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
+                {/* Compositor: fixo embaixo. Catálogo é a barra principal e pode
+                    crescer até 70% da área visível para mostrar bem os resultados. */}
+                <div
+                    ref={composerRef}
+                    className="flex max-h-[70%] shrink-0 flex-col border-t border-slate-200 bg-white pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_12px_rgba(0,0,0,0.04)]"
+                >
                     {(aviso || errorMessage) && (
                         <p
                             role="status"
-                            className={`mx-3 mt-2 rounded-lg px-3 py-1.5 text-sm ${
+                            className={`mx-3 mt-2 shrink-0 rounded-lg px-3 py-1.5 text-sm ${
                                 errorMessage
                                     ? 'border border-red-200 bg-red-50 text-red-600'
                                     : 'bg-amber-50 text-amber-700'
@@ -519,9 +569,65 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                         </p>
                     )}
 
-                    {/* Catálogo: painel opcional, não ocupa espaço até ser pedido */}
-                    {catalogoAberto && (
-                        <div className="max-h-[42dvh] overflow-y-auto overscroll-contain border-b border-slate-100 px-3 py-2">
+                    {/* Prioridade dos próximos itens + atalho para digitar manualmente */}
+                    <div className="flex shrink-0 items-center gap-1.5 px-3 pt-2">
+                        <span className="text-xs text-slate-500">Prioridade:</span>
+                        {chipsPrioridade}
+                        {!manual && (
+                            <button
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={alternarModo}
+                                className="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#079C9C] active:bg-[#079C9C]/10"
+                            >
+                                <Pencil className="size-3.5" />
+                                Digitar item
+                            </button>
+                        )}
+                    </div>
+
+                    {manual ? (
+                        <div className="flex shrink-0 items-center gap-2 px-3 pb-1 pt-2">
+                            <button
+                                type="button"
+                                aria-label="Voltar ao catálogo"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={alternarModo}
+                                className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition active:scale-90"
+                            >
+                                <Search className="size-5" />
+                            </button>
+
+                            <input
+                                ref={nomeRef}
+                                value={nome}
+                                onChange={(e) => setNome(e.target.value)}
+                                onPaste={handlePaste}
+                                onKeyDown={(e) => {
+                                    if (e.key !== 'Enter') return
+                                    e.preventDefault()
+                                    adicionarDigitado()
+                                }}
+                                enterKeyHint="send"
+                                autoCapitalize="sentences"
+                                autoComplete="off"
+                                className={`${inputClass} h-12 min-w-0 flex-1`}
+                                placeholder="Ex.: 10 cimento"
+                            />
+
+                            <button
+                                type="button"
+                                aria-label="Adicionar à lista"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={adicionarDigitado}
+                                disabled={nomePendente === ''}
+                                className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#079C9C] text-white shadow-sm transition active:scale-90 disabled:opacity-40"
+                            >
+                                <CornerDownLeft className="size-5" />
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-1 pt-2">
                             <BuscaCatalogo
                                 key={buscaKey}
                                 manterAberto
@@ -539,80 +645,6 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                             />
                         </div>
                     )}
-
-                    {/* Prioridade dos próximos itens */}
-                    <div className="flex items-center gap-1.5 px-3 pt-2">
-                        <span className="text-xs text-slate-500">Prioridade:</span>
-                        <div role="radiogroup" aria-label="Prioridade dos próximos itens" className="flex gap-1">
-                            {PRIORIDADES.map((p) => {
-                                const ativo = prioridade === p
-                                return (
-                                    <button
-                                        key={p}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={ativo}
-                                        // onMouseDown evita que o botão roube o foco e feche o teclado
-                                        onMouseDown={(e) => e.preventDefault()}
-                                        onClick={() => setPrioridade(p)}
-                                        className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
-                                            ativo
-                                                ? 'border-[#079C9C] bg-[#079C9C]/10 text-[#079C9C]'
-                                                : 'border-slate-200 text-slate-500'
-                                        }`}
-                                    >
-                                        <span className={`size-1.5 rounded-full ${COR_PRIORIDADE[p].dot}`} />
-                                        {p}
-                                    </button>
-                                )
-                            })}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 px-3 pb-1 pt-2">
-                        <button
-                            type="button"
-                            aria-label="Buscar no catálogo"
-                            aria-pressed={catalogoAberto}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => setCatalogoAberto((v) => !v)}
-                            className={`flex size-12 shrink-0 items-center justify-center rounded-xl border transition active:scale-90 ${
-                                catalogoAberto
-                                    ? 'border-[#079C9C] bg-[#079C9C]/10 text-[#079C9C]'
-                                    : 'border-slate-200 bg-white text-slate-600'
-                            }`}
-                        >
-                            <Search className="size-5" />
-                        </button>
-
-                        <input
-                            ref={nomeRef}
-                            value={nome}
-                            onChange={(e) => setNome(e.target.value)}
-                            onPaste={handlePaste}
-                            onKeyDown={(e) => {
-                                if (e.key !== 'Enter') return
-                                e.preventDefault()
-                                adicionarDigitado()
-                            }}
-                            enterKeyHint="send"
-                            autoCapitalize="sentences"
-                            autoComplete="off"
-                            className={`${inputClass} h-12 min-w-0 flex-1`}
-                            placeholder="Ex.: 10 cimento"
-                        />
-
-                        <button
-                            type="button"
-                            aria-label="Adicionar à lista"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={adicionarDigitado}
-                            disabled={nomePendente === ''}
-                            className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#079C9C] text-white shadow-sm transition active:scale-90 disabled:opacity-40"
-                        >
-                            <CornerDownLeft className="size-5" />
-                        </button>
-                    </div>
                 </div>
             </DialogContent>
         </Dialog>
