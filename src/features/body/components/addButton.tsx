@@ -554,7 +554,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                     crescer até 70% da área visível para mostrar bem os resultados. */}
                 <div
                     ref={composerRef}
-                    className="flex max-h-[70%] shrink-0 flex-col border-t border-slate-200 bg-white pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_12px_rgba(0,0,0,0.04)]"
+                    className="relative z-10 flex shrink-0 flex-col border-t border-slate-200 bg-white pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_12px_rgba(0,0,0,0.04)]"
                 >
                     {(aviso || errorMessage) && (
                         <p
@@ -628,9 +628,9 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                         </div>
                     ) : (
                         <div
-                            // altura fixa: dá espaço real para os resultados (metade da área visível)
-                            style={{ height: vp ? Math.round(vp.h * 0.5) : 320 }}
-                            className="min-h-0 shrink overflow-y-auto overscroll-contain px-3 pb-1 pt-2 [&_[role=listbox]]:max-h-none [&_ul]:max-h-none"
+                            // sem espaço reservado: os resultados abrem PARA CIMA, por cima da lista
+                            style={{ ['--alt-res' as string]: `${(vp?.h ?? 600) - 190}px` }}
+                            className="relative shrink-0 px-3 pb-1 pt-2 [&_[role=listbox]]:absolute [&_[role=listbox]]:inset-x-0 [&_[role=listbox]]:bottom-full [&_[role=listbox]]:top-auto [&_[role=listbox]]:z-30 [&_[role=listbox]]:max-h-[var(--alt-res)] [&_[role=listbox]]:overflow-y-auto"
                         >
                             <BuscaCatalogo
                                 key={buscaKey}
