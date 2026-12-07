@@ -92,8 +92,15 @@ function useVisualViewport(ativo: boolean) {
         if (!vv) return
         const mobile = window.matchMedia('(max-width: 639px)')
 
-        const atualizar = () =>
-            setVp(mobile.matches ? { h: vv.height, top: vv.offsetTop } : null)
+        const atualizar = () => {
+            const h = Math.round(vv.height)
+            const top = Math.round(vv.offsetTop)
+            setVp((prev) => {
+                if (!mobile.matches) return prev === null ? prev : null
+                if (prev && prev.h === h && prev.top === top) return prev
+                return { h, top }
+            })
+        }
 
         atualizar()
         vv.addEventListener('resize', atualizar)
@@ -140,7 +147,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
     // novo item entra embaixo, colado no campo de digitação: rola até ele
     useEffect(() => {
         const el = listaRef.current
-        if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+        if (el) el.scrollTop = el.scrollHeight
     }, [itens.length])
 
     const focarEntrada = () => {
@@ -629,6 +636,10 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
                     ) : (
                         <div
                             // sem espaço reservado: os resultados abrem PARA CIMA, por cima da lista
+                            onMouseDown={(e) => {
+                                // só o campo de texto pode receber foco; resultados não roubam o foco
+                                if (!(e.target as HTMLElement).closest('input')) e.preventDefault()
+                            }}
                             style={{ ['--alt-res' as string]: `${(vp?.h ?? 600) - 190}px` }}
                             className="relative shrink-0 px-3 pb-1 pt-2 [&_[role=listbox]]:absolute [&_[role=listbox]]:inset-x-0 [&_[role=listbox]]:bottom-full [&_[role=listbox]]:top-auto [&_[role=listbox]]:z-30 [&_[role=listbox]]:max-h-[var(--alt-res)] [&_[role=listbox]]:overflow-y-auto"
                         >
