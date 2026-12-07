@@ -127,7 +127,7 @@ export default function BotaoAdd({ addProducts }: BotaoAddProps) {
     const listaRef = useRef<HTMLDivElement>(null)
     const composerRef = useRef<HTMLDivElement>(null)
     const contador = useRef(0)
-    const avisoTimer = useRef<ReturnType<typeof setTimeout>>()
+    const avisoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
     const vp = useVisualViewport(open)
 
